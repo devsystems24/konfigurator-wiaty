@@ -1,0 +1,628 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Konfigurator wiaty 3D (demo)</title>
+<meta name="description" content="Demo konfiguratora 3D wiaty jednospadowej: wymiary, kąt dachu, kolor RAL, orientacyjna cena i specyfikacja PDF.">
+<style>
+  /* Wartości strony w jednym miejscu. */
+  :root {
+    --paper: #edf0f2;
+    --panel: #ffffff;
+    --ink: #15191e;
+    --ink-soft: #56606b;
+    --line: #d3d9df;
+    --blue: #1b4fd6;
+    --blue-deep: #143ca6;
+    --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+    --size-small: 0.8125rem;
+    --size-body: 0.9375rem;
+    --size-title: 1.375rem;
+    --size-price: 1.75rem;
+    --s1: 0.5rem;
+    --s2: 1rem;
+    --s3: 1.5rem;
+    --radius: 0.625rem;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--font);
+    font-size: var(--size-body);
+    line-height: 1.45;
+    display: grid;
+    grid-template-rows: 44dvh minmax(0, 1fr);
+    height: 100dvh;
+    overflow: hidden;
+  }
+  h1, h2, p, fieldset { margin: 0; }
+  fieldset { border: 0; padding: 0; min-width: 0; }
+  button, input, textarea { font: inherit; color: inherit; }
+  :focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+
+  /* scena 3D */
+  .stage { position: relative; min-height: 0; overflow: hidden; touch-action: none; }
+  .stage canvas { display: block; width: 100%; height: 100%; }
+  .dim {
+    position: absolute; left: 0; top: 0;
+    padding: 0.125rem 0.4375rem;
+    background: var(--blue); color: #fff;
+    border-radius: 0.25rem;
+    font-size: var(--size-small); font-weight: 600; font-variant-numeric: tabular-nums;
+    white-space: nowrap; pointer-events: none; will-change: transform;
+  }
+  .hint {
+    position: absolute; left: 50%; bottom: var(--s1); transform: translateX(-50%);
+    padding: 0.25rem 0.625rem; border-radius: 1rem;
+    background: rgb(21 25 30 / 0.72); color: #fff;
+    font-size: var(--size-small); white-space: nowrap; pointer-events: none;
+    transition: opacity 0.3s ease;
+  }
+  .hint.is-gone { opacity: 0; }
+  .fallback { position: absolute; inset: 0; display: grid; place-items: center; padding: var(--s3); text-align: center; color: var(--ink-soft); }
+
+  /* panel */
+  .panel { background: var(--panel); border-top: 1px solid var(--line); display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; }
+  .scroll { overflow-y: auto; padding: var(--s2) var(--s2) var(--s3); display: grid; gap: var(--s3); align-content: start; }
+  h1 { font-size: var(--size-title); line-height: 1.2; letter-spacing: -0.01em; }
+  .lead { color: var(--ink-soft); margin-top: 0.25rem; }
+  legend, .group-title { font-weight: 600; padding: 0; margin-bottom: var(--s1); }
+
+  .sliders { display: grid; gap: var(--s2); }
+  .slider { display: grid; grid-template-columns: 1fr auto; gap: 0.125rem var(--s1); align-items: baseline; }
+  .slider output { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .slider input { grid-column: 1 / -1; width: 100%; height: 2rem; margin: 0; accent-color: var(--blue); }
+
+  .swatches { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--s1); }
+  .swatch { position: relative; aspect-ratio: 1; }
+  .swatch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  .swatch span { display: block; width: 100%; height: 100%; border-radius: 0.375rem; border: 1px solid rgb(21 25 30 / 0.25); }
+  .swatch input:checked + span { outline: 3px solid var(--blue); outline-offset: 2px; }
+  .swatch input:focus-visible + span { outline: 3px solid var(--ink); outline-offset: 2px; }
+  .ral-name { margin-top: var(--s1); color: var(--ink-soft); font-size: var(--size-small); }
+
+  .check { display: flex; align-items: center; gap: var(--s1); cursor: pointer; }
+  .check input { width: 1.125rem; height: 1.125rem; accent-color: var(--blue); }
+
+  .facts { display: grid; grid-template-columns: 1fr auto; gap: 0.25rem var(--s2); margin: 0; }
+  .facts dt { color: var(--ink-soft); }
+  .facts dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+  .note { color: var(--ink-soft); font-size: var(--size-small); }
+
+  .bar { border-top: 1px solid var(--line); padding: var(--s1) var(--s2) calc(var(--s1) + env(safe-area-inset-bottom)); display: grid; grid-template-columns: 1fr auto; gap: var(--s1) var(--s2); align-items: center; background: var(--panel); }
+  .price-label { font-size: var(--size-small); color: var(--ink-soft); }
+  .price { font-size: var(--size-price); font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+  .actions { display: grid; gap: 0.375rem; }
+  .btn { min-height: 2.75rem; padding: 0 var(--s2); border-radius: var(--radius); border: 1px solid transparent; font-weight: 600; cursor: pointer; }
+  .btn-main { background: var(--blue); color: #fff; }
+  .btn-main:hover { background: var(--blue-deep); }
+  .btn-quiet { background: transparent; border-color: var(--ink); }
+  .btn-quiet:hover { background: rgb(21 25 30 / 0.06); }
+  .btn[disabled] { opacity: 0.6; cursor: progress; }
+
+  /* formularz zapytania */
+  dialog { width: min(28rem, calc(100vw - 2rem)); border: 0; border-radius: var(--radius); padding: var(--s3); color: var(--ink); box-shadow: 0 20px 50px -20px rgb(21 25 30 / 0.5); }
+  dialog::backdrop { background: rgb(21 25 30 / 0.55); }
+  dialog h2 { font-size: 1.1875rem; margin-bottom: 0.25rem; }
+  dialog form { display: grid; gap: var(--s2); margin-top: var(--s2); }
+  .field { display: grid; gap: 0.25rem; font-weight: 600; }
+  .field input, .field textarea { min-height: 2.75rem; padding: 0.5rem 0.75rem; border: 1px solid var(--ink-soft); border-radius: var(--radius); background: #fff; font-weight: 400; }
+  .field textarea { min-height: 5rem; resize: vertical; }
+  .result { margin-top: var(--s2); padding: var(--s2); border-left: 3px solid var(--blue); background: rgb(27 79 214 / 0.07); }
+  dialog .btn { width: 100%; }
+  .close-row { margin-top: var(--s1); }
+
+  @media (min-width: 56rem) {
+    body { grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr) 24rem; }
+    .panel { border-top: 0; border-left: 1px solid var(--line); }
+    .scroll { padding: var(--s3); }
+    .bar { padding: var(--s2) var(--s3); grid-template-columns: 1fr; }
+  }
+  @media (prefers-reduced-motion: reduce) { .hint { transition: none; } }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+
+<div class="stage" id="stage">
+  <canvas id="view" aria-label="Model 3D wiaty. Przeciągnij, aby obrócić."></canvas>
+  <span class="dim" id="dim-w" hidden></span>
+  <span class="dim" id="dim-l" hidden></span>
+  <span class="dim" id="dim-h" hidden></span>
+  <span class="hint" id="hint">Przeciągnij, aby obrócić. Rozsuń palce, aby przybliżyć.</span>
+</div>
+
+<main class="panel">
+  <div class="scroll">
+    <header>
+      <h1>Wiata jednospadowa</h1>
+      <p class="lead">Ustaw wymiary i kolor. Model i cena zmieniają się od razu.</p>
+    </header>
+
+    <fieldset class="sliders">
+      <legend>Wymiary</legend>
+      <div class="slider">
+        <label for="w">Szerokość</label><output id="w-out" for="w"></output>
+        <input type="range" id="w" min="2.5" max="6" step="0.1" value="4">
+      </div>
+      <div class="slider">
+        <label for="l">Długość</label><output id="l-out" for="l"></output>
+        <input type="range" id="l" min="3" max="9" step="0.1" value="6">
+      </div>
+      <div class="slider">
+        <label for="h">Wysokość w świetle</label><output id="h-out" for="h"></output>
+        <input type="range" id="h" min="2.1" max="3" step="0.05" value="2.3">
+      </div>
+      <div class="slider">
+        <label for="a">Kąt dachu</label><output id="a-out" for="a"></output>
+        <input type="range" id="a" min="3" max="15" step="1" value="6">
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Kolor poszycia dachu</legend>
+      <div class="swatches" id="swatches"></div>
+      <p class="ral-name" id="ral-name"></p>
+    </fieldset>
+
+    <label class="check"><input type="checkbox" id="car" checked> Pokaż samochód dla skali</label>
+
+    <section aria-labelledby="facts-title">
+      <p class="group-title" id="facts-title">Podsumowanie</p>
+      <dl class="facts">
+        <dt>Powierzchnia dachu</dt><dd id="f-area"></dd>
+        <dt>Wysokość po wyższej stronie</dt><dd id="f-high"></dd>
+        <dt>Liczba słupów</dt><dd id="f-posts"></dd>
+      </dl>
+    </section>
+
+    <p class="note">Demo przygotowane do oferty. Stawki w cenie i odcienie kolorów RAL są przykładowe, a zapytanie z formularza nie jest nigdzie wysyłane.</p>
+  </div>
+
+  <div class="bar">
+    <div>
+      <div class="price-label">Cena orientacyjna netto</div>
+      <div class="price" id="price" aria-live="polite"></div>
+    </div>
+    <div class="actions">
+      <button class="btn btn-main" type="button" id="pdf">Generuj specyfikację</button>
+      <button class="btn btn-quiet" type="button" id="ask">Wyślij zapytanie</button>
+    </div>
+  </div>
+</main>
+
+<dialog id="dialog" aria-labelledby="dialog-title">
+  <h2 id="dialog-title">Wyślij zapytanie do biura handlowego</h2>
+  <p class="note" id="dialog-config"></p>
+  <form id="form">
+    <label class="field">Imię i nazwisko
+      <input name="name" autocomplete="name" required>
+    </label>
+    <label class="field">E-mail
+      <input type="email" name="email" autocomplete="email" required placeholder="np. jan@firma.pl">
+    </label>
+    <label class="field">Telefon (opcjonalnie)
+      <input type="tel" name="phone" autocomplete="tel">
+    </label>
+    <label class="field">Uwagi
+      <textarea name="message" placeholder="np. miejsce montażu, termin"></textarea>
+    </label>
+    <button class="btn btn-main" type="submit">Wyślij zapytanie</button>
+  </form>
+  <p class="result" id="result" role="status" hidden></p>
+  <p class="close-row"><button class="btn btn-quiet" type="button" id="close">Wróć do konfiguratora</button></p>
+</dialog>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+// ---------- dane: kolory i stawki (przykładowe, do podmiany na cennik klienta) ----------
+const RAL = [
+  { code: '7016', name: 'Antracyt', hex: '#383e42', surcharge: 0 },
+  { code: '9005', name: 'Czarny głęboki', hex: '#0e0e10', surcharge: 0 },
+  { code: '8017', name: 'Brąz czekoladowy', hex: '#442f29', surcharge: 0 },
+  { code: '3009', name: 'Czerwień tlenkowa', hex: '#6d342d', surcharge: 0 },
+  { code: '9006', name: 'Białe aluminium', hex: '#a1a1a0', surcharge: 0 },
+  { code: '9010', name: 'Biały czysty', hex: '#f1ece1', surcharge: 0 },
+  { code: '6005', name: 'Zieleń mchu', hex: '#114232', surcharge: 0.05 },
+  { code: '5010', name: 'Niebieski gencjanowy', hex: '#004f7c', surcharge: 0.05 },
+  { code: '3011', name: 'Czerwień brązowa', hex: '#792423', surcharge: 0.05 },
+  { code: '8004', name: 'Brąz miedziany', hex: '#8d4931', surcharge: 0.05 },
+  { code: '7024', name: 'Szary grafitowy', hex: '#45494e', surcharge: 0.05 },
+  { code: '1015', name: 'Kość słoniowa jasna', hex: '#e6d2b5', surcharge: 0.05 }
+];
+const RATES = { roofPerM2: 310, structurePerM2: 240, perPost: 420, extraHeightPerPostM: 380, perDegreeOver6: 0.008 };
+const OVERHANG = 0.25;        // okap z każdej strony [m]
+const MAX_POST_SPACING = 3;   // największy rozstaw słupów [m]
+const POST = 0.12, BEAM_H = 0.16, RAFTER_H = 0.14, RAFTER_W = 0.07, SHEET = 0.03;
+const STEEL = '#2b3035';
+
+const state = { w: 4, l: 6, h: 2.3, a: 6, ral: '7016', car: true };
+
+function compute(s = state) {
+  const rad = s.a * Math.PI / 180;
+  const rise = s.w * Math.tan(rad);
+  const postsPerSide = Math.max(2, Math.ceil(s.l / MAX_POST_SPACING) + 1);
+  const posts = postsPerSide * 2;
+  const slopeLen = s.w / Math.cos(rad) + 2 * OVERHANG;
+  const roofArea = slopeLen * (s.l + 2 * OVERHANG);
+  const color = RAL.find(c => c.code === s.ral);
+  let price = roofArea * RATES.roofPerM2 + s.w * s.l * RATES.structurePerM2
+    + posts * RATES.perPost + posts * (s.h - 2.1) * RATES.extraHeightPerPostM;
+  price *= 1 + Math.max(0, s.a - 6) * RATES.perDegreeOver6;
+  price *= 1 + color.surcharge;
+  return { rad, rise, postsPerSide, posts, slopeLen, roofArea, color, price: Math.round(price / 10) * 10 };
+}
+
+const pl = (n, digits = 1) => n.toLocaleString('pl-PL', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+const zl = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' zł';
+
+// ---------- interfejs ----------
+const $ = id => document.getElementById(id);
+const swatches = $('swatches');
+RAL.forEach(c => {
+  const label = document.createElement('label');
+  label.className = 'swatch';
+  label.title = 'RAL ' + c.code + ' ' + c.name;
+  label.innerHTML = '<input type="radio" name="ral" value="' + c.code + '" aria-label="RAL ' + c.code + ' ' + c.name + '"' +
+    (c.code === state.ral ? ' checked' : '') + '><span style="background:' + c.hex + '"></span>';
+  swatches.appendChild(label);
+});
+
+function updateTexts() {
+  const d = compute();
+  $('w-out').textContent = pl(state.w) + ' m';
+  $('l-out').textContent = pl(state.l) + ' m';
+  $('h-out').textContent = pl(state.h, 2) + ' m';
+  $('a-out').textContent = state.a + '°';
+  $('ral-name').textContent = 'RAL ' + d.color.code + ' ' + d.color.name + (d.color.surcharge ? ', dopłata ' + Math.round(d.color.surcharge * 100) + '%' : ', w cenie');
+  $('f-area').textContent = pl(d.roofArea) + ' m²';
+  $('f-high').textContent = pl(state.h + d.rise, 2) + ' m';
+  $('f-posts').textContent = d.posts;
+  $('price').textContent = zl(d.price);
+}
+
+let rebuild = () => {};
+function onChange() { updateTexts(); rebuild(); }
+['w', 'l', 'h', 'a'].forEach(key => $(key).addEventListener('input', e => { state[key] = parseFloat(e.target.value); onChange(); }));
+swatches.addEventListener('change', e => { state.ral = e.target.value; onChange(); });
+$('car').addEventListener('change', e => { state.car = e.target.checked; onChange(); });
+updateTexts();
+
+// ---------- scena 3D ----------
+const stage = $('stage');
+try {
+  const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'low-power' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#edf0f2');
+  const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
+  camera.position.set(7.5, 4.6, 9.5);
+
+  scene.add(new THREE.HemisphereLight('#ffffff', '#aab3bc', 1.25));
+  const sun = new THREE.DirectionalLight('#ffffff', 1.6);
+  sun.position.set(6, 10, 4);
+  scene.add(sun);
+
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(16, 48), new THREE.MeshLambertMaterial({ color: '#e1e6ea' }));
+  ground.rotation.x = -Math.PI / 2;
+  scene.add(ground);
+
+  const steel = new THREE.MeshLambertMaterial({ color: STEEL });
+  const ribs = (() => {
+    const c = document.createElement('canvas');
+    c.width = 4; c.height = 32;
+    const g = c.getContext('2d');
+    const gradient = g.createLinearGradient(0, 0, 0, 32);
+    [[0, '#ffffff'], [0.42, '#ffffff'], [0.5, '#b4b4b4'], [0.62, '#e6e6e6'], [1, '#ffffff']].forEach(([stop, col]) => gradient.addColorStop(stop, col));
+    g.fillStyle = gradient; g.fillRect(0, 0, 4, 32);
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  })();
+  const sheetMat = new THREE.MeshLambertMaterial({ map: ribs });
+  const carMat = new THREE.MeshLambertMaterial({ color: '#c3cad2' });
+  const shadowMat = new THREE.MeshBasicMaterial({ color: '#15191e', transparent: true, opacity: 0.1, depthWrite: false });
+  const dimMat = new THREE.LineBasicMaterial({ color: '#1b4fd6' });
+
+  const model = new THREE.Group();
+  scene.add(model);
+
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.09;
+  controls.enablePan = false;
+  controls.maxPolarAngle = Math.PI / 2 - 0.04;
+  controls.addEventListener('start', () => $('hint').classList.add('is-gone'));
+
+  const labels = { w: $('dim-w'), l: $('dim-l'), h: $('dim-h') };
+  const anchors = { w: new THREE.Vector3(), l: new THREE.Vector3(), h: new THREE.Vector3() };
+  let dirty = true;
+
+  const box = (sx, sy, sz, mat) => new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat);
+
+  rebuild = () => {
+    model.children.forEach(child => child.geometry.dispose());
+    model.clear();
+    const { w, l, h } = state;
+    const d = compute();
+
+    // słupy: niższa strona przy x = -w/2, wyższa przy x = +w/2
+    for (let i = 0; i < d.postsPerSide; i++) {
+      const z = -l / 2 + (l * i) / (d.postsPerSide - 1);
+      [[-w / 2, h], [w / 2, h + d.rise]].forEach(([x, height]) => {
+        const post = box(POST, height, POST, steel);
+        post.position.set(x, height / 2, z);
+        model.add(post);
+      });
+    }
+    // belki wzdłuż długości
+    [[-w / 2, h], [w / 2, h + d.rise]].forEach(([x, height]) => {
+      const beam = box(POST, BEAM_H, l + 0.3, steel);
+      beam.position.set(x, height + BEAM_H / 2, 0);
+      model.add(beam);
+    });
+    // krokwie i poszycie leżą w płaszczyźnie spadku
+    const midY = h + d.rise / 2 + BEAM_H;
+    const up = (offset) => [-Math.sin(d.rad) * offset, midY + Math.cos(d.rad) * offset];
+    const rafters = Math.ceil(l / 0.9) + 1;
+    for (let i = 0; i < rafters; i++) {
+      const rafter = box(d.slopeLen, RAFTER_H, RAFTER_W, steel);
+      const [x, y] = up(RAFTER_H / 2);
+      rafter.position.set(x, y, -l / 2 + (l * i) / (rafters - 1));
+      rafter.rotation.z = d.rad;
+      model.add(rafter);
+    }
+    const sheetLen = l + 2 * OVERHANG;
+    ribs.repeat.set(1, sheetLen / 0.25);
+    sheetMat.color.set(d.color.hex);
+    const sheet = box(d.slopeLen + 0.06, SHEET, sheetLen, sheetMat);
+    const [sx, sy] = up(RAFTER_H + SHEET / 2);
+    sheet.position.set(sx, sy, 0);
+    sheet.rotation.z = d.rad;
+    model.add(sheet);
+
+    // cień pod dachem
+    const shadow = new THREE.Mesh(new THREE.PlaneGeometry(w + 2 * OVERHANG, sheetLen), shadowMat);
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.y = 0.01;
+    model.add(shadow);
+
+    // samochód dla skali
+    if (state.car) {
+      const body = box(1.8, 0.7, Math.min(4.4, l - 0.4), carMat);
+      body.position.set(0, 0.55, 0);
+      const cabin = box(1.6, 0.55, Math.min(2.2, l - 1.6), carMat);
+      cabin.position.set(0, 1.17, -0.2);
+      model.add(body, cabin);
+    }
+
+    // linie wymiarowe
+    const zf = l / 2 + 0.7, xl = -w / 2 - 0.7, t = 0.12;
+    const pts = [
+      [-w / 2, 0.02, zf], [w / 2, 0.02, zf], [-w / 2, 0.02, zf - t], [-w / 2, 0.02, zf + t], [w / 2, 0.02, zf - t], [w / 2, 0.02, zf + t],
+      [xl, 0.02, -l / 2], [xl, 0.02, l / 2], [xl - t, 0.02, -l / 2], [xl + t, 0.02, -l / 2], [xl - t, 0.02, l / 2], [xl + t, 0.02, l / 2],
+      [xl, 0, zf], [xl, h, zf], [xl - t, 0.01, zf], [xl + t, 0.01, zf], [xl - t, h, zf], [xl + t, h, zf]
+    ].map(p => new THREE.Vector3(...p));
+    model.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), dimMat));
+    anchors.w.set(0, 0.02, zf);
+    anchors.l.set(xl, 0.02, 0);
+    anchors.h.set(xl, h / 2, zf);
+    labels.w.textContent = pl(w) + ' m';
+    labels.l.textContent = pl(l) + ' m';
+    labels.h.textContent = pl(h, 2) + ' m';
+
+    // kadr: ten sam kierunek patrzenia, odległość dopasowana do wielkości
+    const target = new THREE.Vector3(0, (h + d.rise) / 2, 0);
+    const direction = camera.position.clone().sub(controls.target).normalize();
+    const distance = Math.max(w, l) * (camera.aspect < 0.95 ? 2.25 : 1.55) + 4.2;
+    controls.target.copy(target);
+    camera.position.copy(target).addScaledVector(direction, distance);
+    controls.minDistance = distance * 0.45;
+    controls.maxDistance = distance * 1.6;
+    dirty = true;
+  };
+
+  function placeLabels() {
+    const width = stage.clientWidth, height = stage.clientHeight;
+    for (const key of ['w', 'l', 'h']) {
+      const p = anchors[key].clone().project(camera);
+      const el = labels[key];
+      el.hidden = p.z > 1;
+      // etykieta zostaje w kadrze, nawet gdy jej linia wychodzi poza krawędź
+      const half = el.offsetWidth / 2 + 4;
+      const x = Math.min(width - half, Math.max(half, (p.x * 0.5 + 0.5) * width));
+      const y = Math.min(height - 16, Math.max(16, (-p.y * 0.5 + 0.5) * height));
+      el.style.transform = 'translate(-50%, -50%) translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px)';
+    }
+  }
+
+  function resize() {
+    const width = stage.clientWidth, height = stage.clientHeight;
+    if (!width || !height) return;
+    renderer.setSize(width, height, false);
+    camera.aspect = width / height;
+    camera.updateProjectionMatrix();
+    rebuild();
+  }
+  new ResizeObserver(resize).observe(stage);
+  resize();
+
+  // rysujemy tylko wtedy, gdy coś się zmieniło
+  (function frame() {
+    if (controls.update() || dirty) {
+      renderer.render(scene, camera);
+      placeLabels();
+      dirty = false;
+    }
+    requestAnimationFrame(frame);
+  })();
+} catch (error) {
+  const note = document.createElement('p');
+  note.className = 'fallback';
+  note.textContent = 'Ta przeglądarka nie obsługuje grafiki 3D. Wymiary, cena i specyfikacja działają bez podglądu.';
+  stage.appendChild(note);
+  $('hint').hidden = true;
+}
+
+// ---------- specyfikacja PDF: rzuty rysowane na płótnie, potem jedna strona A4 ----------
+function drawSpec() {
+  const d = compute();
+  const { w, l, h } = state;
+  const W = 1240, H = 1754, M = 90;
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#15191e'; g.textBaseline = 'alphabetic';
+  const text = (s, x, y, size = 24, weight = 400, color = '#15191e', align = 'left') => {
+    g.font = weight + ' ' + size + 'px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+    g.fillStyle = color; g.textAlign = align; g.fillText(s, x, y);
+  };
+  text('Specyfikacja wiaty jednospadowej', M, 130, 44, 700);
+  text('Dokument orientacyjny wygenerowany z konfiguratora, ' + new Date().toLocaleDateString('pl-PL'), M, 172, 22, 400, '#56606b');
+  g.strokeStyle = '#d3d9df'; g.lineWidth = 2; g.beginPath(); g.moveTo(M, 200); g.lineTo(W - M, 200); g.stroke();
+
+  const ink = '#15191e', blue = '#1b4fd6';
+  const line = (x1, y1, x2, y2, color = ink, width = 3, dash = []) => { g.strokeStyle = color; g.lineWidth = width; g.setLineDash(dash); g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); g.setLineDash([]); };
+  const dim = (x1, y1, x2, y2, label) => {
+    line(x1, y1, x2, y2, blue, 2);
+    const vertical = Math.abs(x1 - x2) < 1;
+    [[x1, y1], [x2, y2]].forEach(([x, y]) => vertical ? line(x - 8, y, x + 8, y, blue, 2) : line(x, y - 8, x, y + 8, blue, 2));
+    if (vertical) { g.save(); g.translate(x1 - 12, (y1 + y2) / 2); g.rotate(-Math.PI / 2); text(label, 0, 0, 20, 600, blue, 'center'); g.restore(); }
+    else text(label, (x1 + x2) / 2, y1 - 10, 20, 600, blue, 'center');
+  };
+
+  // wspólna skala trzech rzutów [px na metr]
+  const scale = Math.min(430 / (w + 1), 430 / (l + 1), 300 / (h + d.rise + 0.6));
+  const postPx = Math.max(4, POST * scale);
+
+  // 1. widok z przodu (spadek dachu)
+  let ox = M + 70, base = 600;
+  text('Widok z przodu', M, 250, 24, 700);
+  line(ox - 40, base, ox + w * scale + 40, base, '#56606b', 2);
+  g.fillStyle = ink;
+  g.fillRect(ox - postPx / 2, base - h * scale, postPx, h * scale);
+  g.fillRect(ox + w * scale - postPx / 2, base - (h + d.rise) * scale, postPx, (h + d.rise) * scale);
+  const ov = OVERHANG * scale, slope = Math.tan(d.rad);
+  line(ox - ov, base - (h + 0.2) * scale + ov * slope, ox + w * scale + ov, base - (h + d.rise + 0.2) * scale - ov * slope, d.color.hex, 9);
+  dim(ox, base + 40, ox + w * scale, base + 40, pl(w) + ' m');
+  dim(ox - 50, base, ox - 50, base - h * scale, pl(h, 2) + ' m');
+  dim(ox + w * scale + 50, base, ox + w * scale + 50, base - (h + d.rise) * scale, pl(h + d.rise, 2) + ' m');
+  text('Kąt dachu ' + state.a + '°', ox + w * scale / 2, base - (h + d.rise) * scale - 40, 20, 600, blue, 'center');
+
+  // 2. widok z boku (długość i rozstaw słupów)
+  ox = W / 2 + 90;
+  text('Widok z boku', W / 2 + 20, 250, 24, 700);
+  line(ox - 40, base, ox + l * scale + 40, base, '#56606b', 2);
+  g.fillStyle = ink;
+  for (let i = 0; i < d.postsPerSide; i++) g.fillRect(ox + (l * scale * i) / (d.postsPerSide - 1) - postPx / 2, base - h * scale, postPx, h * scale);
+  g.fillStyle = d.color.hex;
+  g.fillRect(ox - ov, base - (h + d.rise + 0.25) * scale, l * scale + 2 * ov, (d.rise + 0.25) * scale);
+  g.strokeStyle = ink; g.lineWidth = 2; g.strokeRect(ox - ov, base - (h + d.rise + 0.25) * scale, l * scale + 2 * ov, (d.rise + 0.25) * scale);
+  dim(ox, base + 40, ox + l * scale, base + 40, pl(l) + ' m');
+
+  // 3. widok z góry
+  ox = M + 70; let oy = 760;
+  text('Widok z góry', M, 720, 24, 700);
+  g.fillStyle = d.color.hex; g.globalAlpha = 0.22; g.fillRect(ox - ov, oy - ov, w * scale + 2 * ov, l * scale + 2 * ov); g.globalAlpha = 1;
+  g.strokeStyle = ink; g.lineWidth = 2; g.setLineDash([10, 7]); g.strokeRect(ox - ov, oy - ov, w * scale + 2 * ov, l * scale + 2 * ov); g.setLineDash([]);
+  g.fillStyle = ink;
+  for (let i = 0; i < d.postsPerSide; i++) {
+    const y = oy + (l * scale * i) / (d.postsPerSide - 1);
+    g.fillRect(ox - 7, y - 7, 14, 14);
+    g.fillRect(ox + w * scale - 7, y - 7, 14, 14);
+  }
+  dim(ox, oy + l * scale + ov + 40, ox + w * scale, oy + l * scale + ov + 40, pl(w) + ' m');
+  dim(ox - ov - 40, oy, ox - ov - 40, oy + l * scale, pl(l) + ' m');
+  text('Linia przerywana: krawędź dachu z okapem ' + (OVERHANG * 100) + ' cm', M, oy + l * scale + ov + 110, 18, 400, '#56606b');
+
+  // parametry
+  const tx = W / 2 + 20; let ty = 760;
+  text('Parametry', tx, 720, 24, 700);
+  const rows = [
+    ['Szerokość', pl(w) + ' m'], ['Długość', pl(l) + ' m'], ['Wysokość w świetle', pl(h, 2) + ' m'],
+    ['Wysokość po wyższej stronie', pl(h + d.rise, 2) + ' m'], ['Kąt dachu', state.a + '°'],
+    ['Powierzchnia dachu', pl(d.roofArea) + ' m²'], ['Liczba słupów', String(d.posts)],
+    ['Kolor poszycia', 'RAL ' + d.color.code + ' ' + d.color.name]
+  ];
+  rows.forEach(([name, value]) => {
+    text(name, tx, ty + 30, 21, 400, '#56606b');
+    text(value, W - M, ty + 30, 21, 600, ink, 'right');
+    line(tx, ty + 46, W - M, ty + 46, '#d3d9df', 1.5);
+    ty += 54;
+  });
+  g.fillStyle = d.color.hex; g.fillRect(tx, ty + 18, 90, 50); g.strokeStyle = ink; g.lineWidth = 1.5; g.strokeRect(tx, ty + 18, 90, 50);
+  text('Odcień poglądowy', tx + 108, ty + 51, 19, 400, '#56606b');
+  ty += 120;
+  text('Cena orientacyjna netto', tx, ty, 21, 400, '#56606b');
+  text(zl(d.price), tx, ty + 58, 50, 700);
+
+  text('Wymiary i cena mają charakter orientacyjny i nie stanowią oferty handlowej. Ostateczną wycenę', M, H - 120, 18, 400, '#56606b');
+  text('przygotowuje biuro handlowe po sprawdzeniu warunków montażu.', M, H - 94, 18, 400, '#56606b');
+  return c;
+}
+
+function loadScript(src) {
+  return new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = src; s.onload = resolve; s.onerror = () => reject(new Error('Nie udało się pobrać biblioteki PDF'));
+    document.head.appendChild(s);
+  });
+}
+
+async function buildPdf() {
+  if (!window.jspdf) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+  const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', compress: true });
+  doc.addImage(drawSpec().toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, 210, 297);
+  return doc;
+}
+
+$('pdf').addEventListener('click', async () => {
+  const button = $('pdf');
+  button.disabled = true;
+  button.textContent = 'Generuję…';
+  try {
+    (await buildPdf()).save('specyfikacja-wiaty.pdf');
+    button.textContent = 'Generuj specyfikację';
+  } catch (error) {
+    button.textContent = 'Spróbuj ponownie';
+  }
+  button.disabled = false;
+});
+
+// ---------- zapytanie (demo: nic nie jest wysyłane) ----------
+const dialog = $('dialog'), form = $('form'), result = $('result');
+const summary = () => {
+  const d = compute();
+  return pl(state.w) + ' × ' + pl(state.l) + ' m, wysokość ' + pl(state.h, 2) + ' m, dach ' + state.a + '°, RAL ' + d.color.code + ', około ' + zl(d.price) + ' netto';
+};
+$('ask').addEventListener('click', () => {
+  $('dialog-config').textContent = 'Do zapytania dołączymy konfigurację: ' + summary() + '.';
+  form.hidden = false; result.hidden = true;
+  dialog.showModal();
+});
+$('close').addEventListener('click', () => dialog.close());
+form.addEventListener('submit', e => {
+  e.preventDefault();
+  form.hidden = true; result.hidden = false;
+  result.textContent = 'To jest demo, więc zapytanie nie zostało wysłane. W gotowej wersji trafi na adres biura handlowego razem z konfiguracją: ' + summary() + '.';
+});
+
+// uchwyt do testów
+window.wiata = { state, compute, drawSpec, buildPdf, summary };
+</script>
+</body>
+</html>
